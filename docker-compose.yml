@@ -1,0 +1,120 @@
+version: '3.8'
+
+services:
+  postgres:
+    image: postgres:18.1
+    container_name: report_db
+    environment:
+      POSTGRES_DB: report_db
+      POSTGRES_USER: report_user
+      POSTGRES_PASSWORD: report_pass
+    ports:
+      - "5434:5432"
+    volumes:
+      - report_postgres_data:/var/lib/postgresql
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U report_user -d report_db"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+    networks:
+      - report-network
+    restart: unless-stopped
+
+  redis:
+    image: redis:7-alpine
+    container_name: report-redis
+    command: redis-server --appendonly yes
+    ports:
+      - "6380:6379"
+    volumes:
+      - report_redis_data:/data
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+    networks:
+      - report-network
+    restart: unless-stopped
+
+  otel-collector:
+    image: otel/opentelemetry-collector:latest
+    container_name: report-otel-collector
+    command: ["--config", "/etc/otel-collector-config.yaml"]
+    ports:
+      - "8898:8888"
+      - "13143:13133"
+      - "4327:4317"
+      - "4328:4318"
+      - "8899:8889"
+    volumes:
+      - ./otel-collector-config.yaml:/etc/otel-collector-config.yaml
+    depends_on:
+      - jaeger
+    networks:
+      - report-network
+
+  jaeger:
+    image: jaegertracing/all-in-one:latest
+    container_name: report-jaeger
+    ports:
+      - "16687:16686"
+      - "14260:14250"
+    environment:
+      - COLLECTOR_OTLP_ENABLED=true
+    networks:
+      - report-network
+    restart: unless-stopped
+
+  grafana:
+    image: grafana/grafana:latest
+    container_name: report-grafana
+    ports:
+      - "3001:3000"
+    volumes:
+      - report_grafana_data:/var/lib/grafana
+    environment:
+      - GF_SECURITY_ADMIN_PASSWORD=admin
+      - GF_USERS_ALLOW_SIGN_UP=false
+      - GF_SERVER_ROOT_URL=http://localhost:3001
+      - GF_AUTH_ANONYMOUS_ENABLED=true
+      - GF_AUTH_ANONYMOUS_ORG_ROLE=Viewer
+    networks:
+      - report-network
+    restart: unless-stopped
+
+  report-app:
+    build: .
+    container_name: report-app
+    ports:
+      - "8080:8080"
+    environment:
+      - SPRING_DATASOURCE_URL=jdbc:postgresql://postgres:5432/report_db
+      - SPRING_DATASOURCE_USERNAME=report_user
+      - SPRING_DATASOURCE_PASSWORD=report_pass
+      - SPRING_PROFILES_ACTIVE=local
+      - SPRING_DATA_REDIS_HOST=redis
+      - SPRING_DATA_REDIS_PORT=6379
+      - OTEL_EXPORTER_OTLP_HTTP_ENDPOINT=http://otel-collector:4318
+      - OTEL_EXPORTER_OTLP_GRPC_ENDPOINT=http://otel-collector:4317
+    depends_on:
+      postgres:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+    networks:
+      - report-network
+    restart: unless-stopped
+
+volumes:
+  report_postgres_data:
+    driver: local
+  report_redis_data:
+    driver: local
+  report_grafana_data:
+    driver: local
+
+networks:
+  report-network:
+    driver: bridge

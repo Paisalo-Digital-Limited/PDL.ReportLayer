@@ -1,0 +1,44 @@
+spring:
+  datasource:
+    url: jdbc:h2:mem:reportdb;MODE=PostgreSQL;DATABASE_TO_LOWER=TRUE;DEFAULT_NULL_ORDERING=HIGH
+    driver-class-name: org.h2.Driver
+    username: sa
+    password:
+  jpa:
+    hibernate:
+      ddl-auto: create-drop
+    open-in-view: false
+  flyway:
+    enabled: false
+  autoconfigure:
+    exclude:
+      - org.springframework.boot.autoconfigure.data.redis.RedisAutoConfiguration
+      - org.springframework.boot.autoconfigure.data.redis.RedisRepositoriesAutoConfiguration
+  cache:
+    type: none
+
+logging:
+  level:
+    root: WARN
+    com.pdl.reportlayer: OFF
+
+idempotency:
+  enabled: false
+
+application:
+  security:
+    auth-enabled: false
+    kong:
+      enabled: false
+    cors:
+      allowed-origins: "*"
+      allowed-methods: GET,POST,PUT,DELETE,OPTIONS
+      allowed-headers: "*"
+      exposed-headers: X-Total-Count,X-Correlation-Id
+      allow-credentials: false
+      max-age: 3600
+
+springdoc:
+  server:
+    url: http://localhost:8080
+    description: Test
